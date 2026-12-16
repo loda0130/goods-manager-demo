@@ -222,6 +222,14 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 root.innerHTML=`<style>
 #vg-business-panel{max-width:none;font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif}#vg-business-dialog{width:min(1200px,96vw)}
 #vg-business-panel .bm-counts{font-size:14px;font-weight:400;color:#647894;white-space:nowrap}
+#vg-business-panel .bm-grid:has(.bm-help){overflow:visible}
+#vg-business-panel .bm-item:has(.bm-help){position:relative;border-radius:6px}
+#vg-business-panel .bm-help{display:inline-grid;place-items:center;vertical-align:middle;margin-left:5px;width:16px;height:16px;padding:0;border:1px solid currentColor;border-radius:50%;background:white;color:#7286a4;font:600 12px Arial;cursor:help}
+#vg-business-panel .bm-help:is(:hover,:focus){color:#2165c2;background:#edf5ff}
+#vg-business-panel .bm-tip{display:none;position:absolute;z-index:3;left:8px;bottom:calc(100% - 13px);width:max-content;max-width:min(270px,75vw);padding:10px 14px;border-radius:6px;background:#283b56;color:white;box-shadow:0 4px 14px #172a4526;font:400 13px/1.8 "Microsoft YaHei",sans-serif;text-align:left;white-space:normal}
+#vg-business-panel .bm-item:last-child .bm-tip{left:auto;right:8px}
+#vg-business-panel .bm-help:is(:hover,:focus):not([data-dismissed]) + .bm-tip{display:block}
+@media(max-width:800px){#vg-business-panel .bm-item:nth-child(even) .bm-tip{left:auto;right:8px}}
 #vg-business-panel .bm-note{color:#8292a9;font-size:13px;line-height:1.8;margin:12px 0}
 #vg-business-panel .bm-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}
 #vg-business-panel select{padding:8px 12px;border:1px solid #dce5f1;border-radius:5px;background:white;color:#344963}
@@ -246,13 +254,41 @@ function productRates(id,i,buyers){
   const refund = count => paid > 0 && count != null ? {count,paid} : null;
   return {
     refundRate: refund(total), noSaleRefundRate: refund(noSale), qualityRefundRate: refund(quality),
+    repeatBuyers: repeat,
     repurchaseRate: buyers > 0 && repeat != null ? repeat * 100 / buyers : null
   };
 }
 const fmt=(f,v)=>v==null?'—':f[2]==='refund'
   ? `${(v.count*100/v.paid).toFixed(2)}%<small class="bm-counts">（${v.count}/${v.paid}）</small>`
   :f[2]==='rate'?v.toFixed(2)+'%':f[2]==='money'?'€'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):f[2]==='text'?esc(v):v.toLocaleString('en-US');
-function render(){const r=records[Number(q('#bm-date').value)];q('#bm-meta').innerHTML=base.map(f=>`<div><span>${f[1]}</span><b>${fmt(f,r[f[0]])}</b></div>`).join('');q('#bm-overview').innerHTML=groups.map(g=>`<h3>${g[0]}</h3><div class="bm-grid">${g[1].map(f=>`<div class="bm-item" data-field="${f[0]}"><span>${f[1]}</span><strong>${fmt(f,r[f[0]])}</strong></div>`).join('')}</div>`).join('');const fields=[...base,...groups[Number(q('#bm-group').value)][1]];q('#bm-daily').innerHTML='<thead><tr>'+fields.map(f=>'<th>'+f[1]+'</th>').join('')+'</tr></thead><tbody>'+[...records].reverse().map(r=>'<tr>'+fields.map(f=>'<td>'+fmt(f,r[f[0]])+'</td>').join('')+'</tr>').join('')+'</tbody>'}
+const numerators = {
+  refundRate:'该商品的退款订单数',
+  noSaleRefundRate:'该商品因成交不卖而退款的订单数',
+  qualityRefundRate:'该商品因质量问题而退款的订单数',
+  repurchaseRate:'该商品的复购买家数'
+};
+function rateHelp([key,label],r){
+  if(!numerators[key]) return '';
+  const repeat = key === 'repurchaseRate';
+  const value = r[key];
+  const numerator = repeat ? r.repeatBuyers : value?.count;
+  const denominator = repeat ? r.dealUv : value?.paid;
+  const unit = repeat ? '人' : '单';
+  const count = n => n == null ? '' : '（'+n+unit+'）';
+  const id = 'bm-tip-'+key;
+  return `<button type="button" class="bm-help" aria-label="${label}计算说明" aria-describedby="${id}">?</button><i role="tooltip" class="bm-tip" id="${id}">分子：${numerators[key]}${count(numerator)}<br>分母：该商品的${repeat?'成交买家数':'成交订单数'}${count(denominator)}<br>${value==null?'暂无有效数据':numerator+' ÷ '+denominator+' = '+(numerator*100/denominator).toFixed(2)+'%'}</i>`;
+}
+root.addEventListener('click',e=>{
+  if(e.target.matches('.bm-help')){delete e.target.dataset.dismissed;e.target.focus({preventScroll:true})}
+});
+root.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && e.target.matches('.bm-help') && !e.target.dataset.dismissed){
+    e.preventDefault();e.target.dataset.dismissed='1';
+  }
+});
+root.addEventListener('focusin',e=>{if(e.target.matches('.bm-help'))delete e.target.dataset.dismissed});
+root.addEventListener('pointerover',e=>{if(e.target.matches('.bm-help'))delete e.target.dataset.dismissed});
+function render(){const r=records[Number(q('#bm-date').value)];q('#bm-meta').innerHTML=base.map(f=>`<div><span>${f[1]}</span><b>${fmt(f,r[f[0]])}</b></div>`).join('');q('#bm-overview').innerHTML=groups.map(g=>`<h3>${g[0]}</h3><div class="bm-grid">${g[1].map(f=>`<div class="bm-item" data-field="${f[0]}"><span>${f[1]}${rateHelp(f,r)}</span><strong>${fmt(f,r[f[0]])}</strong></div>`).join('')}</div>`).join('');const fields=[...base,...groups[Number(q('#bm-group').value)][1]];q('#bm-daily').innerHTML='<thead><tr>'+fields.map(f=>'<th>'+f[1]+'</th>').join('')+'</tr></thead><tbody>'+[...records].reverse().map(r=>'<tr>'+fields.map(f=>'<td>'+fmt(f,r[f[0]])+'</td>').join('')+'</tr>').join('')+'</tbody>'}
 function tab(name){root.querySelectorAll('[data-bm-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.bmTab===name)));root.querySelectorAll('[data-bm-panel]').forEach(p=>p.hidden=p.dataset.bmPanel!==name)}
 function show(id){product=products.find(p=>p.id===id)||products[0];records=product.daily.map((d,i)=>{const live=d.exposure>0;return {createDay:d.date,goodsId:product.id,runDays:Math.max(0,Math.floor((Date.parse(d.date)-Date.parse(product.created.slice(0,10)))/86400000)),goodsShowGMV:live?+(d.gmv*.97).toFixed(2):0,clickRateUv:d.ctr,dealRateUv:d.payrate,...productRates(product.id,i,d.buyers),clickPv:d.clicks,showUv:Math.round(d.exposure*.78),clickUv:Math.round(d.clicks*.78),dealPayMoney:d.gmv,dealCnt:Math.round(d.orders*1.15),orderCnt:d.orders,addUv:Math.round(d.cart*.8),dealUv:d.buyers,showGoodsUv:Math.round(d.clicks*.84),addToCartConfirmGoodsPv:d.cart,addRateUv:d.acr,ecpm:d.ecpm==null?null:Math.round(d.ecpm),orderUv:Math.round(d.orders*.96),orderRateUv:live?+(d.payrate*1.12).toFixed(2):null,showPv:d.exposure,vatBeforeAmount:+(d.gmv/1.19).toFixed(2)}});q('#bm-name').textContent=product.name;q('#bm-product').textContent='商品 ID '+product.id+'　｜　'+product.shop+'　｜　'+product.status;q('#bm-date').innerHTML=records.map((r,i)=>'<option value="'+i+'">'+r.createDay+'</option>').join('');q('#bm-date').value='6';q('#bm-group').value='0';render();tab('overview');q('.biz-body').scrollTop=0}
 root.querySelectorAll('[data-bm-close]').forEach(b=>b.onclick=()=>options.onClose?.());root.querySelectorAll('[data-bm-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.bmTab));q('#bm-date').onchange=render;q('#bm-group').onchange=render;show(products[0].id);return {show,refresh:()=>{}};
