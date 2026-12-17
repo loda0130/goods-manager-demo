@@ -214,22 +214,31 @@ const groups=[['曝光与点击',[
 ['addUv','加购人数(UV)','count'],['addToCartConfirmGoodsPv','确认加购次数(PV)','count'],['addRateUv','加购率(UV)','rate'],['orderCnt','下单笔数','count'],['orderUv','下单人数(UV)','count'],['orderRateUv','下单率(UV)','rate']]],
 ['成交与收入',[
 ['dealPayMoney','成交支付金额','money'],['vatBeforeAmount','税前金额','money'],['dealCnt','成交件数','count'],['dealUv','成交人数(UV)','count'],['dealRateUv','成交率(UV)','rate']]],
-['退款与复购',[
-['refundRate','退款率','refund'],['noSaleRefundRate','成交不卖退款率','refund'],['qualityRefundRate','质量原因退款率','refund'],['repurchaseRate','复购率','rate']]]];
+['退款分析',[
+['refundRate','退款率','rate'],['noSaleRefundRate','成交不卖退款率','refund'],['qualityRefundRate','质量原因退款率','refund']]]];
+const refundRules = {
+  refundRate:['近30天内退款审核通过的订单数','近30天内支付的订单数'],
+  noSaleRefundRate:['近30天内卖家发货超时、卖家主动取消、质检前入库超时、商家欺诈取消的订单数之和','近30天内卖家发货超时、商家主动取消、入库超时及全部发货出库的订单数之和'],
+  qualityRefundRate:['近30天内因商家质量问题退款的订单数','近30天内妥投的订单数 + 出库30至60天仍未妥投的订单数']
+};
+function ruleText(key){
+  const [numerator,denominator] = refundRules[key];
+  return `分子：${numerator}<br>分母：${denominator}`;
+}
 const base=[['createDay','数据统计日期','text'],['goodsId','商品ID','text'],['runDays','累计运营天数','count']];
 const all=[...base,...groups.flatMap(g=>g[1])];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 root.innerHTML=`<style>
 #vg-business-panel{max-width:none;font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif}#vg-business-dialog{width:min(1200px,96vw)}
 #vg-business-panel .bm-counts{font-size:14px;font-weight:400;color:#647894;white-space:nowrap}
-#vg-business-panel .bm-grid:has(.bm-help){overflow:visible}
+#vg-business-panel .bm-grid:has(.bm-help){overflow:visible;grid-template-columns:repeat(3,minmax(0,1fr))}
 #vg-business-panel .bm-item:has(.bm-help){position:relative;border-radius:6px}
 #vg-business-panel .bm-help{display:inline-grid;place-items:center;vertical-align:middle;margin-left:5px;width:16px;height:16px;padding:0;border:1px solid currentColor;border-radius:50%;background:white;color:#7286a4;font:600 12px Arial;cursor:help}
 #vg-business-panel .bm-help:is(:hover,:focus){color:#2165c2;background:#edf5ff}
-#vg-business-panel .bm-tip{display:none;position:absolute;z-index:3;left:8px;bottom:calc(100% - 13px);width:max-content;max-width:min(270px,75vw);padding:10px 14px;border-radius:6px;background:#283b56;color:white;box-shadow:0 4px 14px #172a4526;font:400 13px/1.8 "Microsoft YaHei",sans-serif;text-align:left;white-space:normal}
+#vg-business-panel .bm-tip{display:none;position:absolute;z-index:3;left:8px;bottom:calc(100% - 13px);width:max-content;max-width:min(340px,74vw);padding:10px 14px;border-radius:6px;background:#283b56;color:white;box-shadow:0 4px 14px #172a4526;font:400 13px/1.8 "Microsoft YaHei",sans-serif;text-align:left;white-space:normal}
 #vg-business-panel .bm-item:last-child .bm-tip{left:auto;right:8px}
 #vg-business-panel .bm-help:is(:hover,:focus):not([data-dismissed]) + .bm-tip{display:block}
-@media(max-width:800px){#vg-business-panel .bm-item:nth-child(even) .bm-tip{left:auto;right:8px}}
+@media(max-width:800px){#vg-business-panel .bm-grid:has(.bm-help){grid-template-columns:1fr}}
 #vg-business-panel .bm-note{color:#8292a9;font-size:13px;line-height:1.8;margin:12px 0}
 #vg-business-panel .bm-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}
 #vg-business-panel select{padding:8px 12px;border:1px solid #dce5f1;border-radius:5px;background:white;color:#344963}
@@ -240,43 +249,31 @@ root.innerHTML=`<style>
 #vg-business-panel h3{font-size:16px;margin:24px 0 12px}#vg-business-panel .bm-scroll{overflow:auto;border:1px solid #e3eaf4;border-radius:6px}
 #vg-business-panel table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}#vg-business-panel th,#vg-business-panel td{padding:13px 15px;border-bottom:1px solid #e7edf5;text-align:right}#vg-business-panel th{background:#f5f8fc;color:#798ba5;font-weight:500}#vg-business-panel th:first-child,#vg-business-panel td:first-child{text-align:left;position:sticky;left:0;background:#f7f9fd}#vg-business-panel .bm-dict td{text-align:left;white-space:normal}#vg-business-panel [hidden]{display:none!important}
 @media(max-width:800px){#vg-business-panel .bm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style><header class="biz-header"><div class="biz-titleline"><h2>经营明细</h2><span class="biz-sample">固定示例数据</span></div><button class="biz-close" data-bm-close aria-label="关闭经营明细">×</button></header><div class="biz-body"><section class="biz-product"><div class="biz-producttext"><div class="biz-productname" id="bm-name"></div><div class="biz-productmeta" id="bm-product"></div></div></section><div class="bm-controls"><b>统计日期</b><select id="bm-date" aria-label="统计日期"></select><span class="biz-muted">近7天 · 2026.10.16 — 2026.10.22</span></div><div class="biz-tabs" role="tablist"><button class="biz-tab" data-bm-tab="overview" role="tab">单日概览</button><button class="biz-tab" data-bm-tab="daily" role="tab">按日明细</button><button class="biz-tab" data-bm-tab="fields" role="tab">指标说明</button></div><section data-bm-panel="overview"><div class="bm-meta" id="bm-meta"></div><div id="bm-overview"></div></section><section data-bm-panel="daily" hidden><div class="bm-controls"><b>指标分组</b><select id="bm-group" aria-label="按日指标分组">${groups.map((g,i)=>`<option value="${i}">${g[0]}</option>`).join('')}</select><span class="biz-muted">切换分组查看全部指标，日期与商品ID始终保留</span></div><div class="bm-scroll"><table id="bm-daily"></table></div></section><section data-bm-panel="fields" hidden><p class="bm-note">共 ${all.length} 个字段。演示中，三项退款率均按该商品对应的退款单数除以成交单数计算。复购率为该商品复购买家数占成交买家数的比例。实际统计周期和口径以接口为准。以下金额使用 EUR 示例，ECPM 保留原值。</p><div class="bm-scroll"><table class="bm-dict"><thead><tr><th>字段</th><th>显示名称</th><th>展示方式</th></tr></thead><tbody>${all.map(f=>`<tr><td>${f[0]}</td><td>${f[1]}</td><td>${({text:'原值',count:'计数',money:'金额 · EUR',rate:'百分比',refund:'百分比（退款单数/成交单数）',raw:'接口原值'})[f[2]]}</td></tr>`).join('')}</tbody></table></div></section><p class="bm-note">当前展示单日记录；UV、比例与累计运营天数不作跨日相加。所有数值为固定演示样例，未连接经营数据接口。</p></div><footer class="biz-footer"><span>商品经营示例 · 无有效值显示 —</span><button class="biz-button" data-bm-close>关闭</button></footer>`;
+</style><header class="biz-header"><div class="biz-titleline"><h2>经营明细</h2><span class="biz-sample">固定示例数据</span></div><button class="biz-close" data-bm-close aria-label="关闭经营明细">×</button></header><div class="biz-body"><section class="biz-product"><div class="biz-producttext"><div class="biz-productname" id="bm-name"></div><div class="biz-productmeta" id="bm-product"></div></div></section><div class="bm-controls"><b>统计日期</b><select id="bm-date" aria-label="统计日期"></select><span class="biz-muted">近7天 · 2026.10.16 — 2026.10.22</span></div><div class="biz-tabs" role="tablist"><button class="biz-tab" data-bm-tab="overview" role="tab">单日概览</button><button class="biz-tab" data-bm-tab="daily" role="tab">按日明细</button><button class="biz-tab" data-bm-tab="fields" role="tab">指标说明</button></div><section data-bm-panel="overview"><div class="bm-meta" id="bm-meta"></div><div id="bm-overview"></div></section><section data-bm-panel="daily" hidden><div class="bm-controls"><b>指标分组</b><select id="bm-group" aria-label="按日指标分组">${groups.map((g,i)=>`<option value="${i}">${g[0]}</option>`).join('')}</select><span class="biz-muted">切换分组查看全部指标，日期与商品ID始终保留</span></div><div class="bm-scroll"><table id="bm-daily"></table></div></section><section data-bm-panel="fields" hidden><p class="bm-note">共 ${all.length} 个字段。退款指标以所选统计日为基准，具体口径见下表。以下金额使用 EUR 示例，ECPM 保留原值。</p><div class="bm-scroll"><table class="bm-dict"><thead><tr><th>字段</th><th>显示名称</th><th>展示方式及口径</th></tr></thead><tbody>${all.map(f=>`<tr><td>${f[0]}</td><td>${f[1]}</td><td>${refundRules[f[0]] ? ruleText(f[0]) : ({text:'原值',count:'计数',money:'金额 · EUR',rate:'百分比',raw:'接口原值'})[f[2]]}</td></tr>`).join('')}</tbody></table></div></section><p class="bm-note">退款指标按各统计日对应的时间范围计算。UV、比例与累计运营天数不作跨日相加。所有数值为固定演示样例，未连接经营数据接口。</p></div><footer class="biz-footer"><span>商品经营示例 · 无有效值显示 —</span><button class="biz-button" data-bm-close>关闭</button></footer>`;
 const q=s=>root.querySelector(s);let product,records=[];
-// 各商品按日期排列的样例，每项为 [成交单数, 退款单数, 成交不卖退款单数, 质量退款单数, 复购买家数]。
+// 各统计日的滚动汇总样例，依次为退款、成交不卖、质量原因各自的 [分子, 分母]。
 const afterSales = {
-  23365421: [[44,2,1,1,5],[51,2,0,1,6],[50,1,1,0,5],[57,3,1,1,7],[62,3,1,2,8],[69,2,0,1,8],[88,4,1,2,11]],
-  23365444: [[37,1,0,1,3],[44,1,1,0,4],[41,2,1,1,4],[48,2,0,1,5],[52,2,1,0,6],[58,1,0,1,6],[73,3,1,1,7]],
-  23365244: [[22,0,0,0,4],[26,1,0,1,5],[26,1,1,0,4],[29,1,0,0,5],[32,2,1,1,6],[35,1,0,1,7],[45,2,0,1,8]],
-  23365439: [[3,0,0,0,0],[4,0,0,0,1],[4,1,0,1,0],[4,0,0,0,0],[5,0,0,0,1],[5,0,0,0,0],[6,0,0,0,1]]
+  23365421: [[37,840,9,812,14,730],[38,850,10,825,14,746],[38,855,10,834,15,755],[39,864,10,847,16,768],[40,878,9,852,16,775],[41,896,10,865,17,784],[42,924,10,880,18,792]],
+  23365444: [[21,540,5,511,8,458],[22,556,5,530,9,465],[24,563,6,537,9,471],[24,574,6,548,10,480],[25,580,6,552,11,490],[25,591,6,558,11,497],[26,612,7,570,11,505]],
+  23365244: [[6,306,0,290,2,257],[7,311,0,292,3,259],[8,315,1,297,3,260],[9,320,1,301,3,263],[9,327,1,308,4,270],[9,332,0,310,4,272],[10,343,0,320,5,280]],
+  23365439: [[0,60,0,56,0,52],[0,62,0,58,0,54],[1,63,0,59,1,55],[1,64,0,60,1,56],[1,65,0,61,1,57],[1,68,0,63,1,59],[1,70,0,65,1,60]]
 };
-function productRates(id,i,buyers){
-  const [paid,total,noSale,quality,repeat] = afterSales[id]?.[i] ?? [];
-  const refund = count => paid > 0 && count != null ? {count,paid} : null;
+function productRates(id,i){
+  const [approved,paid,noSale,noSaleBase,quality,qualityBase] = afterSales[id]?.[i] ?? [];
+  const fraction = (count,base) => base > 0 && count != null ? {count,base} : null;
   return {
-    refundRate: refund(total), noSaleRefundRate: refund(noSale), qualityRefundRate: refund(quality),
-    repeatBuyers: repeat,
-    repurchaseRate: buyers > 0 && repeat != null ? repeat * 100 / buyers : null
+    refundRate: paid > 0 && approved != null ? approved * 100 / paid : null,
+    noSaleRefundRate: fraction(noSale,noSaleBase),
+    qualityRefundRate: fraction(quality,qualityBase)
   };
 }
 const fmt=(f,v)=>v==null?'—':f[2]==='refund'
-  ? `${(v.count*100/v.paid).toFixed(2)}%<small class="bm-counts">（${v.count}/${v.paid}）</small>`
+  ? `${(v.count*100/v.base).toFixed(2)}%<small class="bm-counts">（${v.count}/${v.base}）</small>`
   :f[2]==='rate'?v.toFixed(2)+'%':f[2]==='money'?'€'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):f[2]==='text'?esc(v):v.toLocaleString('en-US');
-const numerators = {
-  refundRate:'该商品的退款订单数',
-  noSaleRefundRate:'该商品因成交不卖而退款的订单数',
-  qualityRefundRate:'该商品因质量问题而退款的订单数',
-  repurchaseRate:'该商品的复购买家数'
-};
-function rateHelp([key,label],r){
-  if(!numerators[key]) return '';
-  const repeat = key === 'repurchaseRate';
-  const value = r[key];
-  const numerator = repeat ? r.repeatBuyers : value?.count;
-  const denominator = repeat ? r.dealUv : value?.paid;
-  const unit = repeat ? '人' : '单';
-  const count = n => n == null ? '' : '（'+n+unit+'）';
+function rateHelp([key,label]){
+  if(!refundRules[key]) return '';
   const id = 'bm-tip-'+key;
-  return `<button type="button" class="bm-help" aria-label="${label}计算说明" aria-describedby="${id}">?</button><i role="tooltip" class="bm-tip" id="${id}">分子：${numerators[key]}${count(numerator)}<br>分母：该商品的${repeat?'成交买家数':'成交订单数'}${count(denominator)}<br>${value==null?'暂无有效数据':numerator+' ÷ '+denominator+' = '+(numerator*100/denominator).toFixed(2)+'%'}</i>`;
+  return `<button type="button" class="bm-help" aria-label="${label}计算说明" aria-describedby="${id}">?</button><i role="tooltip" class="bm-tip" id="${id}">${ruleText(key)}</i>`;
 }
 root.addEventListener('click',e=>{
   if(e.target.matches('.bm-help')){delete e.target.dataset.dismissed;e.target.focus({preventScroll:true})}
@@ -288,9 +285,9 @@ root.addEventListener('keydown',e=>{
 });
 root.addEventListener('focusin',e=>{if(e.target.matches('.bm-help'))delete e.target.dataset.dismissed});
 root.addEventListener('pointerover',e=>{if(e.target.matches('.bm-help'))delete e.target.dataset.dismissed});
-function render(){const r=records[Number(q('#bm-date').value)];q('#bm-meta').innerHTML=base.map(f=>`<div><span>${f[1]}</span><b>${fmt(f,r[f[0]])}</b></div>`).join('');q('#bm-overview').innerHTML=groups.map(g=>`<h3>${g[0]}</h3><div class="bm-grid">${g[1].map(f=>`<div class="bm-item" data-field="${f[0]}"><span>${f[1]}${rateHelp(f,r)}</span><strong>${fmt(f,r[f[0]])}</strong></div>`).join('')}</div>`).join('');const fields=[...base,...groups[Number(q('#bm-group').value)][1]];q('#bm-daily').innerHTML='<thead><tr>'+fields.map(f=>'<th>'+f[1]+'</th>').join('')+'</tr></thead><tbody>'+[...records].reverse().map(r=>'<tr>'+fields.map(f=>'<td>'+fmt(f,r[f[0]])+'</td>').join('')+'</tr>').join('')+'</tbody>'}
+function render(){const r=records[Number(q('#bm-date').value)];q('#bm-meta').innerHTML=base.map(f=>`<div><span>${f[1]}</span><b>${fmt(f,r[f[0]])}</b></div>`).join('');q('#bm-overview').innerHTML=groups.map(g=>`<h3>${g[0]}</h3><div class="bm-grid">${g[1].map(f=>`<div class="bm-item" data-field="${f[0]}"><span>${f[1]}${rateHelp(f)}</span><strong>${fmt(f,r[f[0]])}</strong></div>`).join('')}</div>`).join('');const fields=[...base,...groups[Number(q('#bm-group').value)][1]];q('#bm-daily').innerHTML='<thead><tr>'+fields.map(f=>'<th>'+f[1]+'</th>').join('')+'</tr></thead><tbody>'+[...records].reverse().map(r=>'<tr>'+fields.map(f=>'<td>'+fmt(f,r[f[0]])+'</td>').join('')+'</tr>').join('')+'</tbody>'}
 function tab(name){root.querySelectorAll('[data-bm-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.bmTab===name)));root.querySelectorAll('[data-bm-panel]').forEach(p=>p.hidden=p.dataset.bmPanel!==name)}
-function show(id){product=products.find(p=>p.id===id)||products[0];records=product.daily.map((d,i)=>{const live=d.exposure>0;return {createDay:d.date,goodsId:product.id,runDays:Math.max(0,Math.floor((Date.parse(d.date)-Date.parse(product.created.slice(0,10)))/86400000)),goodsShowGMV:live?+(d.gmv*.97).toFixed(2):0,clickRateUv:d.ctr,dealRateUv:d.payrate,...productRates(product.id,i,d.buyers),clickPv:d.clicks,showUv:Math.round(d.exposure*.78),clickUv:Math.round(d.clicks*.78),dealPayMoney:d.gmv,dealCnt:Math.round(d.orders*1.15),orderCnt:d.orders,addUv:Math.round(d.cart*.8),dealUv:d.buyers,showGoodsUv:Math.round(d.clicks*.84),addToCartConfirmGoodsPv:d.cart,addRateUv:d.acr,ecpm:d.ecpm==null?null:Math.round(d.ecpm),orderUv:Math.round(d.orders*.96),orderRateUv:live?+(d.payrate*1.12).toFixed(2):null,showPv:d.exposure,vatBeforeAmount:+(d.gmv/1.19).toFixed(2)}});q('#bm-name').textContent=product.name;q('#bm-product').textContent='商品 ID '+product.id+'　｜　'+product.shop+'　｜　'+product.status;q('#bm-date').innerHTML=records.map((r,i)=>'<option value="'+i+'">'+r.createDay+'</option>').join('');q('#bm-date').value='6';q('#bm-group').value='0';render();tab('overview');q('.biz-body').scrollTop=0}
+function show(id){product=products.find(p=>p.id===id)||products[0];records=product.daily.map((d,i)=>{const live=d.exposure>0;return {createDay:d.date,goodsId:product.id,runDays:Math.max(0,Math.floor((Date.parse(d.date)-Date.parse(product.created.slice(0,10)))/86400000)),goodsShowGMV:live?+(d.gmv*.97).toFixed(2):0,clickRateUv:d.ctr,dealRateUv:d.payrate,...productRates(product.id,i),clickPv:d.clicks,showUv:Math.round(d.exposure*.78),clickUv:Math.round(d.clicks*.78),dealPayMoney:d.gmv,dealCnt:Math.round(d.orders*1.15),orderCnt:d.orders,addUv:Math.round(d.cart*.8),dealUv:d.buyers,showGoodsUv:Math.round(d.clicks*.84),addToCartConfirmGoodsPv:d.cart,addRateUv:d.acr,ecpm:d.ecpm==null?null:Math.round(d.ecpm),orderUv:Math.round(d.orders*.96),orderRateUv:live?+(d.payrate*1.12).toFixed(2):null,showPv:d.exposure,vatBeforeAmount:+(d.gmv/1.19).toFixed(2)}});q('#bm-name').textContent=product.name;q('#bm-product').textContent='商品 ID '+product.id+'　｜　'+product.shop+'　｜　'+product.status;q('#bm-date').innerHTML=records.map((r,i)=>'<option value="'+i+'">'+r.createDay+'</option>').join('');q('#bm-date').value='6';q('#bm-group').value='0';render();tab('overview');q('.biz-body').scrollTop=0}
 root.querySelectorAll('[data-bm-close]').forEach(b=>b.onclick=()=>options.onClose?.());root.querySelectorAll('[data-bm-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.bmTab));q('#bm-date').onchange=render;q('#bm-group').onchange=render;show(products[0].id);return {show,refresh:()=>{}};
 }
 
